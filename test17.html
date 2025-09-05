@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>谢欣yi专属课程表</title>
+  <!-- 引入Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入Font Awesome -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  
+  <!-- 配置Tailwind自定义颜色 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3b82f6',
+            success: '#10b981',
+            neutral: '#f1f5f9',
+          },
+        },
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-fade {
+        @apply transition-opacity duration-300;
+      }
+      .table-shadow {
+        @apply shadow-md;
+      }
+      .editable-cell {
+        @apply py-3 px-4 border border-gray-200 min-h-[80px] outline-none transition-all duration-200 focus:border-primary focus:ring-1 focus:ring-primary;
+      }
+      .save-indicator {
+        @apply fixed bottom-4 right-4 bg-success text-white px-4 py-2 rounded-lg shadow-lg opacity-0 transition-opacity duration-300;
+      }
+      .color-picker-btn {
+        @apply w-8 h-8 rounded-full border-2 border-gray-300 cursor-pointer transition-transform hover:scale-110;
+      }
+      .color-picker-container {
+        @apply flex flex-wrap gap-2 mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+  <!-- 页面头部 -->
+  <header class="bg-white shadow-sm py-4 px-6 sticky top-0 z-10">
+    <div class="container mx-auto flex justify-center">
+      <h1 class="text-2xl font-bold text-primary">谢欣yi专属课程表</h1>
+    </div>
+  </header>
+
+  <!-- 主要内容区域 -->
+  <main class="flex-grow container mx-auto px-6 py-8">
+    <!-- 保存提示 -->
+    <div id="save-indicator" class="save-indicator">
+      <i class="fa fa-check mr-2"></i>内容已保存
+    </div>
+    
+    <!-- 颜色选择器 -->
+    <div class="mb-6 bg-white p-4 rounded-lg shadow-sm">
+      <h3 class="text-lg font-medium mb-2">选择字体颜色（选中单元格后生效）</h3>
+      <div class="color-picker-container" id="color-picker">
+        <!-- 颜色按钮将通过JS生成 -->
+      </div>
+      <div class="mt-3">
+        <input type="color" id="custom-color" class="w-10 h-10 p-0 border-0 cursor-pointer">
+        <label for="custom-color" class="ml-2 text-sm text-gray-600">自定义颜色</label>
+      </div>
+    </div>
+    
+    <!-- 内容区域（19行6列表格） -->
+    <div id="content-area" class="bg-white rounded-lg shadow-md p-6 content-fade overflow-x-auto">
+      <!-- 表格将通过JavaScript动态生成 -->
+    </div>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="bg-white border-t border-gray-200 py-4 px-6 mt-8">
+    <div class="container mx-auto text-center text-gray-500 text-sm">
+      <p>选择单元格后可设置字体颜色，所有内容会自动保存 &copy; 2023</p>
+    </div>
+  </footer>
+
+  <script>
+    // 表格配置（19行6列，单页）
+    const tableConfig = {
+      rows: 19,  // 表格行数（竖）
+      cols: 6    // 表格列数（横）
+    };
+
+    // 预设颜色选项
+    const presetColors = [
+      '#000000', '#333333', '#666666', '#999999', '#CCCCCC', '#FFFFFF',
+      '#FF0000', '#FF9900', '#FFFF00', '#00FF00', '#00FFFF', '#0000FF',
+      '#9900FF', '#FF00FF', '#FF6666', '#FFCC99', '#FFFF99', '#CCFF99',
+      '#99FFFF', '#99CCFF', '#CC99FF', '#FF99CC'
+    ];
+    
+    // 当前选中的单元格
+    let selectedCell = null;
+
+    // 存储表格数据（单页数据结构）
+    // 结构: { rowIndex: { colIndex: { content: "内容", color: "#000000" } } }
+    let tableData = {};
+    const SAVE_KEY = 'chenminghao_timetable_data'; // 本地存储键名
+    const saveIndicator = document.getElementById('save-indicator');
+
+    // DOM元素
+    const contentArea = document.getElementById('content-area');
+    const colorPicker = document.getElementById('color-picker');
+    const customColorInput = document.getElementById('custom-color');
+
+    // 显示保存提示
+    function showSaveIndicator() {
+      saveIndicator.style.opacity = '1';
+      setTimeout(() => {
+        saveIndicator.style.opacity = '0';
+      }, 2000);
+    }
+
+    // 从本地存储加载数据
+    function loadData() {
+      try {
+        const savedData = localStorage.getItem(SAVE_KEY);
+        if (savedData) {
+          tableData = JSON.parse(savedData);
+          console.log('课程表数据加载成功');
+        } else {
+          tableData = {};
+          console.log('初始化新的课程表数据');
+        }
+      } catch (e) {
+        console.error('加载数据失败:', e);
+        tableData = {};
+      }
+    }
+
+    // 保存数据到本地存储
+    function saveData() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(tableData));
+        showSaveIndicator();
+        console.log('课程表数据保存成功');
+      } catch (e) {
+        console.error('保存数据失败:', e);
+      }
+    }
+
+    // 初始化颜色选择器
+    function initColorPicker() {
+      // 清空现有内容
+      colorPicker.innerHTML = '';
+      
+      // 添加预设颜色
+      presetColors.forEach(color => {
+        const colorBtn = document.createElement('div');
+        colorBtn.className = 'color-picker-btn';
+        colorBtn.style.backgroundColor = color;
+        colorBtn.title = color;
+        
+        // 添加点击事件
+        colorBtn.addEventListener('click', () => {
+          setCellColor(color);
+        });
+        
+        colorPicker.appendChild(colorBtn);
+      });
+      
+      // 自定义颜色事件
+      customColorInput.addEventListener('input', () => {
+        setCellColor(customColorInput.value);
+      });
+    }
+
+    // 为选中的单元格设置颜色
+    function setCellColor(color) {
+      if (selectedCell) {
+        const row = parseInt(selectedCell.dataset.row);
+        const col = parseInt(selectedCell.dataset.col);
+        
+        // 更新单元格样式
+        selectedCell.style.color = color;
+        
+        // 更新数据存储
+        if (!tableData[row]) tableData[row] = {};
+        if (!tableData[row][col]) tableData[row][col] = { content: '', color: '#000000' };
+        
+        tableData[row][col].color = color;
+        
+        // 保存到本地存储
+        saveData();
+      }
+    }
+
+    // 生成19行6列的表格结构
+    function generateTableStructure() {
+      // 确保数据结构完整性
+      for (let i = 0; i < tableConfig.rows; i++) {
+        if (!tableData[i]) {
+          tableData[i] = {};
+        }
+        for (let j = 0; j < tableConfig.cols; j++) {
+          if (!tableData[i][j]) {
+            tableData[i][j] = { content: '', color: '#000000' };
+          }
+        }
+      }
+      
+      // 创建表格HTML
+      let tableHtml = `
+        <div class="table-shadow rounded-lg">
+          <table class="min-w-full bg-white w-full border-collapse">
+            <tbody>
+      `;
+      
+      // 生成19行数据
+      for (let i = 0; i < tableConfig.rows; i++) {
+        tableHtml += '<tr class="hover:bg-gray-50 transition-colors">';
+        
+        // 生成6列数据
+        for (let j = 0; j < tableConfig.cols; j++) {
+          const cellData = tableData[i][j];
+          
+          // 创建可编辑单元格
+          tableHtml += `
+            <td class="editable-cell" 
+                data-row="${i}" 
+                data-col="${j}"
+                contenteditable="true"
+                style="color: ${cellData.color}; width: calc(100% / ${tableConfig.cols})">
+              ${cellData.content || ''}
+            </td>
+          `;
+        }
+        
+        tableHtml += '</tr>';
+      }
+      
+      tableHtml += `
+            </tbody>
+          </table>
+        </div>
+      `;
+      return tableHtml;
+    }
+
+    // 更新表格内容
+    function updateTable() {
+      // 重置选中的单元格
+      selectedCell = null;
+      
+      // 添加淡入效果
+      contentArea.style.opacity = '0';
+      
+      setTimeout(() => {
+        // 生成19行6列的表格
+        contentArea.innerHTML = generateTableStructure();
+        
+        // 为所有可编辑单元格添加事件监听
+        document.querySelectorAll('.editable-cell').forEach(cell => {
+          // 单元格选中事件
+          cell.addEventListener('click', (e) => {
+            // 移除之前选中单元格的高亮
+            if (selectedCell) {
+              selectedCell.classList.remove('ring-2', 'ring-primary');
+            }
+            
+            // 设置新的选中单元格并添加高亮
+            selectedCell = cell;
+            selectedCell.classList.add('ring-2', 'ring-primary');
+            
+            // 阻止事件冒泡，避免失去焦点
+            e.stopPropagation();
+          });
+          
+          // 防抖处理保存（300ms内无输入才保存）
+          let saveTimeout;
+          cell.addEventListener('input', (e) => {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+              handleCellEdit(e);
+            }, 300);
+          });
+        });
+        
+        // 点击页面其他地方取消选中
+        document.addEventListener('click', () => {
+          if (selectedCell) {
+            selectedCell.classList.remove('ring-2', 'ring-primary');
+            selectedCell = null;
+          }
+        });
+        
+        contentArea.style.opacity = '1';
+      }, 200);
+    }
+
+    // 处理单元格编辑
+    function handleCellEdit(e) {
+      const cell = e.target;
+      const row = parseInt(cell.dataset.row);
+      const col = parseInt(cell.dataset.col);
+      
+      // 更新数据存储
+      if (!tableData[row]) tableData[row] = {};
+      if (!tableData[row][col]) tableData[row][col] = { content: '', color: '#000000' };
+      
+      // 保存单元格内容（保留换行、空格等格式）
+      tableData[row][col].content = cell.innerHTML;
+      
+      // 保存到本地存储
+      saveData();
+    }
+
+    // 页面加载时初始化
+    window.addEventListener('load', () => {
+      initColorPicker();
+      loadData();
+      updateTable();
+    });
+  </script>
+</body>
+</html>
